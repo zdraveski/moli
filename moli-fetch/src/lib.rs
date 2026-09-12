@@ -30,6 +30,7 @@ mod runtime;
 mod streaming_response;
 #[cfg(test)]
 mod tests;
+mod upload;
 mod url_pattern;
 
 pub use auth_retry::AuthRetryBudget;
@@ -100,4 +101,5 @@ pub use response_effects::InterceptedResponseKind;
 pub use runtime::PendingStreamingRawResponse;
 pub use runtime::{FetchRuntimeIdentity, FetchRuntimeJoinReport, FetchRuntimeJoinStatus};
 pub use streaming_response::{StreamingHtmlResponse, StreamingRawResponse};
+pub use upload::{UploadEvent, UploadObserver};
 pub use url_pattern::url_pattern_matches;
