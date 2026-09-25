@@ -400,11 +400,18 @@ impl PageScriptHost {
             "installed child stylesheet and bound its load-blocking subresources"
         );
 
+        let document_owner = completion.owner.document_owner();
+        if let Some(document) = self.child_browsing_context_document_handle(completion.child_handle)
+            && let Some(top_document) = self.top_level_document_for_document(document)
+        {
+            self.queue_top_document_post_parse_autofocus(top_document);
+        }
         if self.resume_child_parser_after_stylesheet_release(
             scope,
             completion.child_handle,
-            completion.owner.document_owner(),
-        ) {
+            document_owner,
+        )
+        {
             return;
         }
 
