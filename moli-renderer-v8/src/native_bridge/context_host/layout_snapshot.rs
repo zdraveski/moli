@@ -65,6 +65,7 @@ pub(super) struct LatestLayoutTreeCache {
     pub(super) main: DocumentLayout,
     pub(super) embedded: HashMap<DomHandle, DocumentLayout>,
     document: Option<DomHandle>,
+    pass_metrics: Option<moli_layout::LayoutPassMetrics>,
     #[cfg(feature = "devtools")]
     frame_geometry: Option<Rc<PublishedFrameGeometry>>,
 }
@@ -170,6 +171,14 @@ impl LatestLayoutTreeCache {
     #[cfg(feature = "devtools")]
     pub(super) fn set_frame_geometry(&mut self, geometry: PublishedFrameGeometry) {
         self.frame_geometry = Some(Rc::new(geometry));
+    }
+
+    pub(super) fn pass_metrics(&self) -> Option<moli_layout::LayoutPassMetrics> {
+        self.pass_metrics
+    }
+
+    pub(super) fn set_pass_metrics(&mut self, metrics: moli_layout::LayoutPassMetrics) {
+        self.pass_metrics = Some(metrics);
     }
 
     pub(super) fn publish(
@@ -297,6 +306,7 @@ impl LatestLayoutTreeCache {
 
     pub(super) fn clear(&mut self) {
         self.document = None;
+        self.pass_metrics = None;
         self.main.published = None;
         for slot in self.embedded.values_mut() {
             slot.published = None;
