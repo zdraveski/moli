@@ -716,6 +716,7 @@ pub(in crate::runtime) struct PageVmPreparedFollowedNavigationCommit {
     loaded: LoadedFollowedLocationNavigation,
     initial_document_environment: Option<RendererCapturedDocumentEnvironment>,
     navigation_bootstrap_entry: Option<crate::native_bridge::NavigationHistoryEntrySeed>,
+    about_document_state: Option<crate::runtime::RendererAboutDocumentState>,
     reserved_service_worker_client_id: Option<crate::service_worker_runtime::ServiceWorkerClientId>,
     service_worker_client_navigate: Option<crate::types::ServiceWorkerClientNavigateContinuation>,
     web_mcp_invocation: Option<moli_page_types::RendererWebMcpNavigation>,
@@ -1058,6 +1059,16 @@ impl PageVm {
             stage,
             ..
         } = request;
+        let navigation_history = pending.entry_seed.as_ref().map(|seed| {
+            self.vm()
+                .top_level_navigation_history()
+                .request(seed.clone())
+                .with_about_document_state(pending.about_document_state.clone())
+        });
+        let about_document_state = navigation_history.as_ref().map_or_else(
+            || pending.about_document_state.clone(),
+            |history| history.about_document_state(&pending.url),
+        );
         let reserved_service_worker_client_id = pending
             .reserved_service_worker_client
             .map(|reserved| reserved.release());
@@ -1109,13 +1120,25 @@ impl PageVm {
             | LoadedFollowedLocationNavigation::ExternalDocument { .. }) => loaded,
         };
 
+        let final_url = match &loaded {
+            LoadedFollowedLocationNavigation::StreamingDocument { response, .. } => {
+                &response.final_url
+            }
+            LoadedFollowedLocationNavigation::ExternalDocument { final_url, .. } => final_url,
+            _ => unreachable!("only a Document response reaches navigation commit"),
+        };
+        let navigation_bootstrap_entry = navigation_history
+            .as_ref()
+            .map(|history| history.resolve(final_url))
+            .transpose()?;
         Ok(PageVmDocumentCommitPreparation::Prepared(Box::new(
             PageVmPreparedFollowedNavigationCommit {
                 initiator_url,
                 navigation_handoff: pending.handoff,
                 loaded,
                 initial_document_environment: pending.initial_document_environment,
-                navigation_bootstrap_entry: pending.entry_seed,
+                navigation_bootstrap_entry,
+                about_document_state,
                 reserved_service_worker_client_id,
                 service_worker_client_navigate,
                 web_mcp_invocation,
@@ -1134,6 +1157,7 @@ impl PageVm {
             initiator_url,
             loaded,
             navigation_bootstrap_entry,
+            about_document_state,
             reserved_service_worker_client_id,
             service_worker_client_navigate,
             web_mcp_invocation,
@@ -1144,6 +1168,7 @@ impl PageVm {
             .bootstrap_followed_location_navigation(
                 loaded,
                 navigation_bootstrap_entry,
+                about_document_state,
                 reserved_service_worker_client_id,
                 web_mcp_invocation,
                 stage,
@@ -1247,12 +1272,14 @@ impl PageVm {
             loaded,
             initial_document_environment,
             navigation_bootstrap_entry,
+            about_document_state,
             reserved_service_worker_client_id,
             service_worker_client_navigate,
             web_mcp_invocation,
             stage,
         } = prepared;
-        let env = self.followed_location_navigation_env();
+        let mut env = self.followed_location_navigation_env();
+        env.about_document_state = about_document_state;
         let mut runtime_hooks = self.runtime_hooks.clone().for_cross_document_commit();
         runtime_hooks.web_mcp_navigation = web_mcp_invocation.clone();
         #[cfg(test)]
@@ -1704,6 +1731,7 @@ impl PageVm {
             root_frame_id: self.vm().root_frame_id().map(str::to_owned),
             top_level_storage_key: None,
             navigation_bootstrap_entry: None,
+            about_document_state: None,
             navigation_history_source: Some(self.vm().top_level_navigation_history()),
             reserved_service_worker_client_id: None,
         }
@@ -1714,6 +1742,7 @@ impl PageVm {
         &mut self,
         loaded: LoadedFollowedLocationNavigation,
         navigation_bootstrap_entry: Option<crate::native_bridge::NavigationHistoryEntrySeed>,
+        about_document_state: Option<crate::runtime::RendererAboutDocumentState>,
         reserved_service_worker_client_id: Option<
             crate::service_worker_runtime::ServiceWorkerClientId,
         >,
@@ -1730,7 +1759,8 @@ impl PageVm {
             LoadedFollowedLocationNavigation::StreamingDocument { .. }
                 | LoadedFollowedLocationNavigation::ExternalDocument { .. }
         ));
-        let env = self.followed_location_navigation_env();
+        let mut env = self.followed_location_navigation_env();
+        env.about_document_state = about_document_state;
         let mut runtime_hooks = self.runtime_hooks.clone().for_cross_document_commit();
         runtime_hooks.web_mcp_navigation = web_mcp_invocation;
         if runtime_hooks.renderer_page_script_environment.is_some() {
