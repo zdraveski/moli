@@ -18,6 +18,7 @@ use super::inline_style::CssomStyleAttribute;
 use attribute::{normalized_option_text_content, split_class_names};
 use html5ever::{LocalName, Namespace, Prefix};
 use indexmap::IndexSet;
+use moli_html_input_type::InputValueMode;
 use rare_data::ElementRareData;
 use selectors::attr::CaseSensitivity;
 use thin_vec::ThinVec;
@@ -601,27 +602,24 @@ impl Element {
     }
 
     pub fn input_value(&self) -> String {
-        if self.is_html_input()
-            && self.input_type().is_checkable()
-            && !self.input_value_dirty()
-            && self.attribute("value").is_none()
-        {
-            return "on".to_owned();
-        }
-        self.control_state()
-            .input_value()
-            .map(DomStringValue::as_str_lossy)
-            .unwrap_or_default()
-            .to_owned()
+        self.input_value_dom_string().as_str_lossy().to_owned()
     }
 
     pub fn input_value_dom_string(&self) -> DomStringValue {
-        if self.is_html_input()
-            && self.input_type().is_checkable()
-            && !self.input_value_dirty()
-            && self.attribute("value").is_none()
-        {
-            return "on".into();
+        if self.is_html_input() {
+            match self.input_type().value_mode() {
+                InputValueMode::Default => {
+                    return self
+                        .attribute_ns_dom_string("", "value")
+                        .unwrap_or_default();
+                }
+                InputValueMode::DefaultOn => {
+                    return self
+                        .attribute_ns_dom_string("", "value")
+                        .unwrap_or_else(|| "on".into());
+                }
+                InputValueMode::Value | InputValueMode::Filename => {}
+            }
         }
         self.control_state()
             .input_value()
@@ -758,6 +756,16 @@ impl Element {
     }
 
     pub fn set_input_value(&mut self, value: impl Into<DomStringValue>) -> bool {
+        let value = value.into();
+        if self.is_html_input() && self.input_type().value_mode().reflects_content_attribute() {
+            return self.set_attribute_ns_utf16_units(
+                "value".to_owned(),
+                String::new(),
+                None,
+                value.as_str_lossy().to_owned(),
+                value.utf16_units().into_owned(),
+            );
+        }
         self.set_input_value_with_dirty(value, true)
     }
 
@@ -1413,17 +1421,34 @@ impl Element {
 
     fn sync_control_state_from_attribute(
         &mut self,
+        attribute_namespace: &str,
         attribute_name: &str,
         attribute_value: Option<&str>,
+        previous_input_type: InputType,
         presence_changed: bool,
     ) {
-        if attribute_name == "selected" && self.is_html_option() && !presence_changed {
+        if !attribute_namespace.is_empty()
+            || (attribute_name == "selected" && self.is_html_option() && !presence_changed)
+        {
             return;
         }
         let is_html_input =
             self.namespace() == "http://www.w3.org/1999/xhtml" && self.local_name() == "input";
+        if is_html_input
+            && attribute_name == "type"
+            && let Some(value) =
+                self.input_type_change_value_attribute(previous_input_type, self.input_type())
+        {
+            self.set_attribute_ns_utf16_units(
+                "value".to_owned(),
+                String::new(),
+                None,
+                value.as_str_lossy().to_owned(),
+                value.utf16_units().into_owned(),
+            );
+        }
         let input_value_attribute = is_html_input
-            .then(|| self.attribute_dom_string("value"))
+            .then(|| self.attribute_ns_dom_string("", "value"))
             .flatten();
         let input_min = is_html_input
             .then(|| self.attribute("min").map(str::to_owned))
@@ -1434,22 +1459,27 @@ impl Element {
         let input_step = is_html_input
             .then(|| self.attribute("step").map(str::to_owned))
             .flatten();
-        let input_type = if is_html_input && attribute_name == "type" {
-            InputType::from_attribute_value(attribute_value)
-        } else {
-            self.input_type()
+        let input_type = self.input_type();
+        let input_context = InputValueSanitizationContext {
+            multiple: is_html_input && self.has_attribute("multiple"),
+            min: input_min.as_deref(),
+            max: input_max.as_deref(),
+            step: input_step.as_deref(),
+            value_attribute: input_value_attribute.as_ref(),
         };
+        if is_html_input && attribute_name == "type" {
+            self.control_state_mut().change_input_type(
+                previous_input_type,
+                input_type,
+                input_context,
+            );
+            return;
+        }
         self.rare_data.sync_control_state_from_attribute(
             self.namespace.as_ref(),
             self.local_name.as_ref(),
             input_type,
-            InputValueSanitizationContext {
-                multiple: is_html_input && self.has_attribute("multiple"),
-                min: input_min.as_deref(),
-                max: input_max.as_deref(),
-                step: input_step.as_deref(),
-                value_attribute: input_value_attribute.as_ref(),
-            },
+            input_context,
             attribute_name,
             attribute_value,
         );
@@ -1461,6 +1491,24 @@ impl Element {
             .invalidate_svg_attribute(attribute.namespace(), attribute.local_name());
     }
 
+    pub(crate) fn input_type_change_value_attribute(
+        &self,
+        previous: InputType,
+        current: InputType,
+    ) -> Option<DomStringValue> {
+        if !self.is_html_input()
+            || previous == current
+            || previous.value_mode() != InputValueMode::Value
+            || !current.value_mode().reflects_content_attribute()
+        {
+            return None;
+        }
+        self.control_state()
+            .input_value()
+            .filter(|value| !value.is_empty())
+            .cloned()
+    }
+
     pub fn set_attribute(
         &mut self,
         local_name: String,
@@ -1468,6 +1516,7 @@ impl Element {
         prefix: Option<String>,
         value: String,
     ) -> bool {
+        let previous_input_type = self.input_type();
         self.synchronize_element_reference_attribute(&namespace, &local_name);
         let next_value = value.clone();
         if let Some(index) = self
@@ -1492,9 +1541,12 @@ impl Element {
             self.rare_data
                 .set_attribute_utf16_units(&self.attributes[index], None);
             let attribute_local_name = self.attributes[index].local_name.clone();
+            let attribute_namespace = self.attributes[index].namespace.clone();
             self.sync_control_state_from_attribute(
+                attribute_namespace.as_ref(),
                 attribute_local_name.as_ref(),
                 Some(&next_value),
+                previous_input_type,
                 false,
             );
             return true;
@@ -1502,12 +1554,15 @@ impl Element {
 
         let attribute = Attribute::new(local_name, namespace, prefix, value);
         let attribute_local_name = attribute.local_name.clone();
+        let attribute_namespace = attribute.namespace.clone();
         self.rare_data
             .invalidate_svg_attribute(attribute.namespace(), attribute.local_name());
         self.attributes.push(attribute);
         self.sync_control_state_from_attribute(
+            attribute_namespace.as_ref(),
             attribute_local_name.as_ref(),
             Some(&next_value),
+            previous_input_type,
             true,
         );
         true
@@ -1521,6 +1576,7 @@ impl Element {
         value: String,
         units: Vec<u16>,
     ) -> bool {
+        let previous_input_type = self.input_type();
         self.synchronize_element_reference_attribute(&namespace, &local_name);
         let next_value = value.clone();
         let value_utf16_units =
@@ -1543,9 +1599,12 @@ impl Element {
             self.rare_data
                 .set_attribute_utf16_units(&self.attributes[index], value_utf16_units);
             let attribute_local_name = self.attributes[index].local_name.clone();
+            let attribute_namespace = self.attributes[index].namespace.clone();
             self.sync_control_state_from_attribute(
+                attribute_namespace.as_ref(),
                 attribute_local_name.as_ref(),
                 Some(&next_value),
+                previous_input_type,
                 false,
             );
             return true;
@@ -1553,6 +1612,7 @@ impl Element {
 
         let attribute = Attribute::new(local_name, namespace, prefix, value);
         let attribute_local_name = attribute.local_name.clone();
+        let attribute_namespace = attribute.namespace.clone();
         self.rare_data
             .invalidate_svg_attribute(attribute.namespace(), attribute.local_name());
         self.attributes.push(attribute);
@@ -1562,7 +1622,13 @@ impl Element {
             .expect("new attribute must be present");
         self.rare_data
             .set_attribute_utf16_units(attribute, value_utf16_units);
-        self.sync_control_state_from_attribute(attribute_local_name.as_ref(), Some(&next_value), true);
+        self.sync_control_state_from_attribute(
+            attribute_namespace.as_ref(),
+            attribute_local_name.as_ref(),
+            Some(&next_value),
+            previous_input_type,
+            true,
+        );
         true
     }
 
@@ -1597,6 +1663,7 @@ impl Element {
         value: String,
         units: Option<Box<[u16]>>,
     ) -> bool {
+        let previous_input_type = self.input_type();
         self.synchronize_element_reference_attribute(&namespace, &local_name);
         let next_value = value.clone();
         if let Some(index) = self.attributes.iter().position(|attribute| {
@@ -1614,12 +1681,19 @@ impl Element {
             self.invalidate_svg_attribute_at(index);
             self.rare_data
                 .set_attribute_utf16_units(&self.attributes[index], units);
-            self.sync_control_state_from_attribute(&local_name, Some(&next_value), false);
+            self.sync_control_state_from_attribute(
+                &namespace,
+                &local_name,
+                Some(&next_value),
+                previous_input_type,
+                false,
+            );
             return true;
         }
 
         let attribute = Attribute::new(local_name, namespace, prefix, value);
         let attribute_local_name = attribute.local_name.clone();
+        let attribute_namespace = attribute.namespace.clone();
         self.rare_data
             .invalidate_svg_attribute(attribute.namespace(), attribute.local_name());
         self.attributes.push(attribute);
@@ -1628,7 +1702,13 @@ impl Element {
             .last()
             .expect("new attribute must be present");
         self.rare_data.set_attribute_utf16_units(attribute, units);
-        self.sync_control_state_from_attribute(attribute_local_name.as_ref(), Some(&next_value), true);
+        self.sync_control_state_from_attribute(
+            attribute_namespace.as_ref(),
+            attribute_local_name.as_ref(),
+            Some(&next_value),
+            previous_input_type,
+            true,
+        );
         true
     }
 
@@ -1645,6 +1725,7 @@ impl Element {
     }
 
     pub fn remove_attribute(&mut self, name: &str) -> bool {
+        let previous_input_type = self.input_type();
         self.synchronize_element_reference_attribute("", name);
         let Some(index) = self
             .attributes
@@ -1653,28 +1734,41 @@ impl Element {
         else {
             return false;
         };
-        let attribute = self.attributes.remove(index);
+        let removed = self.attributes.remove(index);
         self.rare_data
-            .invalidate_svg_attribute(attribute.namespace(), attribute.local_name());
-        self.invalidate_dialog_modal_opening_for_removed_attribute(&attribute);
-        self.rare_data.set_attribute_utf16_units(&attribute, None);
-        self.sync_control_state_from_attribute(attribute.local_name.as_ref(), None, true);
+            .invalidate_svg_attribute(removed.namespace(), removed.local_name());
+        self.invalidate_dialog_modal_opening_for_removed_attribute(&removed);
+        self.rare_data.set_attribute_utf16_units(&removed, None);
+        self.sync_control_state_from_attribute(
+            removed.namespace.as_ref(),
+            removed.local_name.as_ref(),
+            None,
+            previous_input_type,
+            true,
+        );
         true
     }
 
     pub fn remove_attribute_ns(&mut self, namespace: &str, local_name: &str) -> bool {
+        let previous_input_type = self.input_type();
         self.synchronize_element_reference_attribute(namespace, local_name);
         let Some(index) = self.attributes.iter().position(|attribute| {
             attribute.namespace() == namespace && attribute.local_name() == local_name
         }) else {
             return false;
         };
-        let attribute = self.attributes.remove(index);
+        let removed = self.attributes.remove(index);
         self.rare_data
-            .invalidate_svg_attribute(attribute.namespace(), attribute.local_name());
-        self.invalidate_dialog_modal_opening_for_removed_attribute(&attribute);
-        self.rare_data.set_attribute_utf16_units(&attribute, None);
-        self.sync_control_state_from_attribute(attribute.local_name.as_ref(), None, true);
+            .invalidate_svg_attribute(removed.namespace(), removed.local_name());
+        self.invalidate_dialog_modal_opening_for_removed_attribute(&removed);
+        self.rare_data.set_attribute_utf16_units(&removed, None);
+        self.sync_control_state_from_attribute(
+            removed.namespace.as_ref(),
+            removed.local_name.as_ref(),
+            None,
+            previous_input_type,
+            true,
+        );
         true
     }
 
