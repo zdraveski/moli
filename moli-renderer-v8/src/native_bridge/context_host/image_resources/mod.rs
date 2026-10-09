@@ -284,6 +284,15 @@ impl super::PageScriptHost {
         self.image_resources.ready_for_layout(element)
     }
 
+    pub(crate) fn canvas_image_pixels(
+        &self,
+        element: DomHandle,
+        origin: &moli_url::WebOrigin,
+        size: CanvasImageSize,
+    ) -> Result<Option<(std::sync::Arc<moli_image::RgbaImage>, (f64, f64), bool)>, state::CanvasImageReadError> {
+        self.image_resources.canvas_image_pixels(element, origin, size)
+    }
+
     pub(crate) fn css_image_paint_snapshot(&self) -> CssImagePaintSnapshot {
         self.image_resources
             .css
@@ -416,16 +425,6 @@ impl super::PageScriptHost {
 
     pub(crate) fn image_resource_is_ready(&self, element: DomHandle) -> bool {
         self.image_resources.is_ready(element)
-    }
-
-    pub(crate) fn canvas_image_pixels(
-        &self,
-        element: DomHandle,
-        origin: &moli_url::WebOrigin,
-        size: CanvasImageSize,
-    ) -> Option<(std::sync::Arc<moli_image::RgbaImage>, (f64, f64), bool)> {
-        self.image_resources
-            .canvas_image_pixels(element, origin, size)
     }
 
     pub(crate) fn has_ready_image_request(&self, request_key: &ImageRequestKey) -> bool {
@@ -642,7 +641,7 @@ impl super::PageScriptHost {
 
         if !self
             .image_resources
-            .complete_metadata(&identity, descriptor)
+            .complete_metadata(&identity, descriptor, encoded)
         {
             return ImageResponseCompletion::Ignored;
         }
