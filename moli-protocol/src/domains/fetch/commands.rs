@@ -867,6 +867,7 @@ fn start_devtools_fulfill_intercepted_request_command(
                         request_body: request.body.clone(),
                         resource_type: pending.resource_type,
                         request_cookie_report: request.request_cookie_report.clone(),
+                        request_include_credentials: false,
                         network_request_headers: None,
                         response_status: response_code,
                         response_headers: Vec::new(),
