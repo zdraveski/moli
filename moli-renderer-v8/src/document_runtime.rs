@@ -440,6 +440,7 @@ pub(crate) struct ConnectedLoadNetworkResult {
     /// Original request source, independent of later stylesheet installation
     /// authority and of the common stylesheet resource destination.
     pub(crate) resource_timing_initiator_type: &'static str,
+    pub(crate) render_blocking: bool,
     pub(crate) import_options: Option<crate::stylesheet_blocking::StylesheetFetchOptions>,
     pub(crate) consumed_preload_error: bool,
     /// Exact request Document, independent of an element's current location.
@@ -2779,6 +2780,7 @@ mod tests {
             .stylesheet_lifecycle
             .ready_connected_load_network_results
             .push_back(ConnectedLoadNetworkResult {
+                render_blocking: false,
                 resource_timing: None,
                 resource_timing_initiator_type: "link",
                 import_options: None,
@@ -2832,6 +2834,7 @@ mod tests {
             .stylesheet_lifecycle
             .ready_connected_load_network_results
             .push_back(ConnectedLoadNetworkResult {
+                render_blocking: false,
                 resource_timing: None,
                 resource_timing_initiator_type: "link",
                 import_options: None,
@@ -2889,6 +2892,7 @@ mod tests {
             .stylesheet_lifecycle
             .ready_connected_load_network_results
             .push_back(ConnectedLoadNetworkResult {
+                render_blocking: false,
                 resource_timing: None,
                 resource_timing_initiator_type: "link",
                 import_options: None,
@@ -2946,6 +2950,7 @@ mod tests {
             .stylesheet_lifecycle
             .ready_connected_load_network_results
             .push_back(ConnectedLoadNetworkResult {
+                render_blocking: false,
                 resource_timing: None,
                 resource_timing_initiator_type: "link",
                 import_options: None,
@@ -3557,6 +3562,7 @@ mod tests {
             operation,
             successful: false,
             network_results: vec![ConnectedLoadNetworkResult {
+                render_blocking: false,
                 resource_timing: None,
                 resource_timing_initiator_type: "link",
                 import_options: None,
@@ -3662,6 +3668,7 @@ mod tests {
                 operation: first_a,
                 successful: true,
                 network_results: vec![ConnectedLoadNetworkResult {
+                    render_blocking: false,
                     resource_timing: None,
                     resource_timing_initiator_type,
                     import_options: None,
@@ -3739,6 +3746,7 @@ mod tests {
             operation,
             successful: true,
             network_results: vec![ConnectedLoadNetworkResult {
+                render_blocking: false,
                 resource_timing: None,
                 resource_timing_initiator_type: "css",
                 import_options: None,
@@ -3804,6 +3812,7 @@ mod tests {
             operation: first_a,
             successful: true,
             network_results: vec![ConnectedLoadNetworkResult {
+                render_blocking: false,
                 resource_timing: None,
                 resource_timing_initiator_type: "css",
                 import_options: None,
@@ -3948,6 +3957,7 @@ mod tests {
             .stylesheet_lifecycle
             .ready_connected_load_network_results
             .push_back(ConnectedLoadNetworkResult {
+                render_blocking: false,
                 resource_timing: None,
                 resource_timing_initiator_type: "link",
                 import_options: None,
