@@ -391,6 +391,8 @@ impl PageScriptHost {
                         self.frame_document_stylesheets
                             .has_pending(owner.document_owner())
                     });
+                let render_blocking = script.fetch_metadata.render_blocking
+                    && self.element_can_block_rendering(node_id);
                 let queued = self.push_child_parser_classic_script_for_current_document(
                     child_handle,
                     document_handle,
@@ -399,6 +401,9 @@ impl PageScriptHost {
                     ),
                 );
                 if let Some(queued) = queued {
+                    if render_blocking {
+                        self.block_rendering_on(node_id, true);
+                    }
                     let cause = if waits_for_stylesheets {
                         ParserSuspensionCause::ParserClassicStylesheets { script: node_id }
                     } else {

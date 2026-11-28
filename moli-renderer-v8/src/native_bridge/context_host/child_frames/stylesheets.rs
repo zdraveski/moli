@@ -70,6 +70,9 @@ impl PageScriptHost {
         let mut affected_documents = Vec::new();
         let mut revoked_loads = Vec::new();
         for change in changes {
+            if change.preserves_owner_state() {
+                continue;
+            }
             let owner = change.owner();
             if let DomStylesheetOwnerChangeKind::Attribute {
                 namespace,
@@ -178,14 +181,23 @@ impl PageScriptHost {
             };
             let stylesheet_store = &mut self.frame_document_stylesheets;
             let frame_owner_store = &mut self.frame_owner_store;
-            let fetch =
-                match stylesheet_store.discover(owner.document_owner(), &input, import_root, || {
+            let admission =
+                stylesheet_store.discover(owner.document_owner(), &input, import_root, || {
                     frame_owner_store
                         .acquire_current_child_blocking_stylesheet_load_delay(child_handle, owner)
-                }) {
-                    FrameDocumentStylesheetAdmission::Start(fetch) => fetch,
-                    FrameDocumentStylesheetAdmission::Joined => continue,
-                };
+                });
+            if input.render_blocking()
+                && stylesheet_store.has_subscriber(
+                    owner.document_owner(),
+                    &signature,
+                    input.node_id(),
+                )
+            {
+                self.block_rendering_on_stylesheet(DomHandle::new(input.node_id().index()));
+            }
+            let FrameDocumentStylesheetAdmission::Start(fetch) = admission else {
+                continue;
+            };
             accepted += 1;
             let Some(fetcher) = fetcher.clone().and_then(|fetcher| {
                 self.stylesheet_fetch_csp_context_for_owner(
@@ -194,9 +206,13 @@ impl PageScriptHost {
                 .map(|context| fetcher.with_csp_context(context))
             }) else {
                 let load_delay_token = fetch.token;
-                self.frame_document_stylesheets
+                let subscribers = self
+                    .frame_document_stylesheets
                     .take_completion(owner.document_owner(), &signature, load_delay_token)
                     .expect("accepted child stylesheet must own a load-delay token");
+                for node in subscribers.subscribers.into_keys() {
+                    self.unblock_rendering_on(DomHandle::new(node.index()));
+                }
                 let released = self
                     .frame_owner_store
                     .release_blocking_stylesheet_load_delay(owner, load_delay_token);
@@ -550,7 +566,7 @@ impl PageScriptHost {
             }
         }
         let mut responses = None;
-        for subscriber in load.subscribers.into_values() {
+        for (node_id, subscriber) in load.subscribers {
             let installed = subscriber.import_root.and_then(|root| {
                 let responses = responses.get_or_insert_with(|| {
                     crate::document_runtime::live_stylesheet_import_responses(&completion.graph)
@@ -563,6 +579,7 @@ impl PageScriptHost {
                     successful && installed.unwrap_or(true),
                 );
             }
+            self.unblock_rendering_on(DomHandle::new(node_id.index()));
         }
     }
 

@@ -207,6 +207,33 @@ impl FrameDocumentStylesheetStore {
         })
     }
 
+    pub(crate) fn has_subscriber(
+        &self,
+        owner: FrameDocumentOwner,
+        signature: &DocumentBlockingStylesheetSignature,
+        node: NodeId,
+    ) -> bool {
+        self.documents
+            .get(&owner)
+            .and_then(|entries| entries.get(signature))
+            .is_some_and(|entry| entry.subscribers.contains_key(&node))
+    }
+
+    pub(crate) fn blocks_signatures<'a>(
+        &self,
+        owner: FrameDocumentOwner,
+        signatures: impl IntoIterator<Item = &'a DocumentBlockingStylesheetSignature>,
+    ) -> bool {
+        let Some(entries) = self.documents.get(&owner) else {
+            return false;
+        };
+        signatures.into_iter().any(|signature| {
+            entries
+                .get(signature)
+                .is_some_and(|entry| entry.blocks_scripts())
+        })
+    }
+
     pub(crate) fn has_pending(&self, owner: FrameDocumentOwner) -> bool {
         self.documents
             .get(&owner)
