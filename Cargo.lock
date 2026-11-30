@@ -6272,6 +6272,7 @@ dependencies = [
  "http",
  "moli-browser-profile",
  "moli-canvas",
+ "moli-css-parse",
  "moli-fetch-types",
  "moli-file-api",
  "moli-geometry",
