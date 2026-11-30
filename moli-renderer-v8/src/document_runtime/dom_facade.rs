@@ -786,6 +786,11 @@ impl DocumentRuntime {
         runtime.reconcile_child_parser_stylesheet_owner_changes(scope, stylesheet_owner_changes);
         runtime.migrate_inline_style_metadata_in_subtree(handle);
         runtime.note_style_subtree_context_change(handle);
+        crate::context_bootstrap::resume_pending_animations_after_adoption(
+            scope,
+            host_ptr,
+            plan.adopted_elements().iter().copied(),
+        );
     }
 
     fn queue_resource_loads_after_owner_document_change(
