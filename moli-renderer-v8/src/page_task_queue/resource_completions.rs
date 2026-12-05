@@ -1111,7 +1111,6 @@ mod tests {
                 fetch_timing: None,
                 network_result: None,
                 muted_errors: false,
-
             },
             resource_timing: None,
         }
