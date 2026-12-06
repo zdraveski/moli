@@ -23,7 +23,7 @@ pub(crate) use context_host::{
 #[cfg(feature = "devtools")]
 pub(crate) use context_host::{
     MouseReleaseFollowUp, PointerCaptureDispatchEvent, PublishedFrameGeometry,
-    WindowDocumentTaskTarget,
+    RegisteredCloseWatcher, WindowDocumentTaskTarget,
 };
 #[cfg(feature = "devtools")]
 pub(crate) use current_input::CurrentInputEventScope;
