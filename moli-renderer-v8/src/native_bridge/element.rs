@@ -676,8 +676,8 @@ pub(super) use popover::{
     dispatch_popover_toggle_events,
 };
 pub(crate) use popover::{
-    handle_popover_attribute_change, perform_popover_invoker_default_action,
-    remove_popover_stack_entry,
+    handle_popover_attribute_change, light_dismiss_popovers_for_pointer_event,
+    perform_popover_invoker_default_action, remove_popover_stack_entry,
 };
 pub(super) use popover::{
     node_hide_popover_callback, node_popover_getter_function, node_popover_setter_function,
