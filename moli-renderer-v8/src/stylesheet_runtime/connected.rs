@@ -5052,6 +5052,8 @@ mod tests {
                 Some(ConnectedStyleLoadEventAdmission::LoadDelaying(
                     MainDocumentStyleLoadEventBinding::unowned_for_document_runtime_test(link),
                 )),
+                None,
+                None,
             );
 
             assert!(

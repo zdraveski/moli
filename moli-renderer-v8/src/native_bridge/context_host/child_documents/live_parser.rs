@@ -5,7 +5,7 @@ use crate::{
     custom_elements,
     document_runtime::DomHandle,
     document_script_scheduler::FrameDocumentClassicScriptSchedulerWork,
-    dom::native::DocumentReadyState,
+    dom::native::{DocumentReadyState, DomStylesheetOwnerChange},
     frame_owner_model::{
         DocumentId, FrameClassicDocumentScriptExecutionStart,
         FrameDocumentClassicCompletionFinishAction, FrameDocumentClassicParserResumeApplication,
@@ -556,11 +556,8 @@ impl PageScriptHost {
         if script.kind != ScriptKind::Module {
             return ScriptDisposition::Continue;
         }
-        if !self.queue_child_module_script_for_current_document(
-            child_handle,
-            script_handle,
-            script,
-        ) {
+        if !self.queue_child_module_script_for_current_document(child_handle, script_handle, script)
+        {
             return ScriptDisposition::AdmissionFailed { script_handle };
         }
         let _ = self

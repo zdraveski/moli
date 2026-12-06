@@ -444,8 +444,7 @@ impl PageScriptHost {
             scope,
             completion.child_handle,
             document_owner,
-        )
-        {
+        ) {
             return;
         }
 
