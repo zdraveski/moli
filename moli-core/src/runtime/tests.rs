@@ -1819,14 +1819,19 @@ async fn navigation_engine_bypasses_service_worker_for_main_resource() -> Result
         )
         .await?;
     assert!(
-        navigation.reserved_service_worker_client.is_some(),
+        navigation.resource.reserved_service_worker_client.is_some(),
         "bypass should retain an uncontrolled client reservation for document commit"
     );
     assert!(
-        navigation.fetch_result.request_observation().is_some(),
+        navigation
+            .resource
+            .fetch_result
+            .request_observation()
+            .is_some(),
         "the bypassed main resource should retain direct network transport metadata"
     );
     let response = navigation
+        .resource
         .fetch_result
         .into_response()
         .into_lossy_materialized_text_response()
@@ -1895,10 +1900,15 @@ async fn navigation_engine_service_worker_main_resource_has_no_network_transport
         )
         .await?;
     assert!(
-        navigation.fetch_result.request_observation().is_none(),
+        navigation
+            .resource
+            .fetch_result
+            .request_observation()
+            .is_none(),
         "a Service Worker synthetic response must not look like a network-service raw callback"
     );
     let response = navigation
+        .resource
         .fetch_result
         .into_response()
         .into_lossy_materialized_text_response()
@@ -1993,6 +2003,7 @@ async fn navigation_engine_service_worker_multipart_redirect_preserves_protocol_
                 )
                 .await?;
             let response = navigation
+                .resource
                 .fetch_result
                 .into_response()
                 .into_lossy_materialized_text_response()
@@ -2103,8 +2114,15 @@ async fn navigation_engine_cookie_scope_is_bound_before_service_worker_intercept
             None,
         )
         .await?;
-    assert!(navigation.fetch_result.request_observation().is_none());
+    assert!(
+        navigation
+            .resource
+            .fetch_result
+            .request_observation()
+            .is_none()
+    );
     let response = navigation
+        .resource
         .fetch_result
         .into_response()
         .into_lossy_materialized_text_response()
@@ -2137,6 +2155,7 @@ async fn navigation_engine_cookie_scope_is_bound_before_service_worker_intercept
                 None,
             )
             .await?
+            .resource
             .fetch_result
             .into_response()
             .into_lossy_materialized_text_response()

@@ -805,6 +805,7 @@ mod tests {
     use crate::module_script_continuation::{
         MainParserDeferredClassicSourceLoadCompletion, MainParserDocumentOwner,
     };
+    use crate::network::navigation::NavigationMainResource;
     use crate::page_resource_completion::{
         MainDynamicImportGraphFetchCompletion, MainDynamicImportGraphFetchTarget,
         MainModuleFetchNetworkAttribution, MainModulepreloadFetchCompletion,
@@ -1223,8 +1224,8 @@ mod tests {
                     1,
                 ),
             ),
-            Ok(PopupDocumentLoadOutcome::Loaded {
-                document: Box::new(LoadedChildDocument {
+            Ok(PopupDocumentLoadOutcome::Loaded(Box::new(
+                NavigationMainResource::without_request_observation(LoadedChildDocument {
                     final_url: Url::parse("https://example.test/popup").unwrap(),
                     policy_container: crate::document_runtime::DocumentPolicyContainer::default(),
                     content_type: Some("text/html".to_owned()),
@@ -1232,8 +1233,7 @@ mod tests {
                     document_network: None,
                     markup: "<!doctype html><main>popup</main>".to_owned(),
                 }),
-                reserved_service_worker_client: None,
-            }),
+            ))),
         )
     }
 
