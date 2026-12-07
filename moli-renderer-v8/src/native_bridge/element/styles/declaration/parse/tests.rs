@@ -3049,7 +3049,8 @@ fn inline_unresolved_and_custom_values_respect_pdb_compat_boundaries() {
         "ordinary unresolved values accepted by Stylo are owned by PDB"
     );
     assert!(
-        parse_style_property_entries_for_cssom_write("width", "var(--x ())", false, None).is_none(),
+        parse_style_property_entries_for_cssom_write("width", "var({--x} ())", false, None)
+            .is_none(),
         "invalid var() syntax must still be rejected by the PDB value-fragment parser"
     );
     assert!(
@@ -4012,7 +4013,9 @@ fn css_variable_specified_values_bypass_structured_property_expansion() {
     assert!(margin.entries[0].priority);
     assert_eq!(margin.affected_names, ["margin"]);
 
-    assert!(parse_style_property_entries_with_base("width", "var(--x ())", false, None).is_none());
+    assert!(
+        parse_style_property_entries_with_base("width", "var({--x} ())", false, None).is_none()
+    );
     assert!(
         parse_style_property_entries_with_base("expando", "var(--prop)", false, None).is_none()
     );
