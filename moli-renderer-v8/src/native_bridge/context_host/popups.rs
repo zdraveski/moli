@@ -11,8 +11,8 @@ use crate::{
     content_security_policy::content_security_policy_forces_opaque_origin,
     context_bootstrap::{
         SharedWebStorageStore, WINDOW_NAME_SLOT, apply_local_window_location_navigation,
-        construct_original_event, construct_original_page_transition_event,
-        deep_clone_shared_web_storage_store,
+        capture_navigation_entry_seed_for_holder, construct_original_event,
+        construct_original_page_transition_event, deep_clone_shared_web_storage_store,
         dispatch_simple_event_target_event_with_original_target,
         finish_cross_document_navigation_for_window, history_entry_seed_for_location_kind,
         initialize_simple_event_target, install_navigation_bootstrap_entry_for_holder,
@@ -48,6 +48,7 @@ use crate::{
 };
 use anyhow::Result;
 use moli_fetch::Request;
+use moli_page_types::{NavigationSourceDocument, replace_navigation_entry_seed_for_javascript_url};
 use moli_storage_key::{MoliStorageKey, StoragePartitionRelation, site_for_url};
 use moli_webapi::events::fallback::{PlainEventDeclaration, PlainPopStateEventDeclaration};
 use moli_webapi_declare::{ObjectLiteralDeclaration, WebApiObject};
@@ -5314,6 +5315,13 @@ impl PageScriptHost {
         else {
             return false;
         };
+        let Some(mut history) = capture_navigation_entry_seed_for_holder(scope, window) else {
+            return false;
+        };
+        let source = NavigationSourceDocument::from_initial_empty(
+            self.lightweight_popup_current_document_is_initial_empty(popup_id),
+        );
+        replace_navigation_entry_seed_for_javascript_url(&mut history, source);
         let policy_container = document_state.policy_container.clone();
         if !self.commit_lightweight_popup_document(
             scope,
@@ -5330,6 +5338,7 @@ impl PageScriptHost {
         {
             return false;
         }
+        PendingLightweightPopupHistory::Navigation(history).install(scope, window, &document_url);
         sync_lightweight_popup_window_location(
             scope,
             window,
