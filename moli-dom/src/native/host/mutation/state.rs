@@ -1295,11 +1295,11 @@ impl DomHost {
         let mut matched = false;
         let mut did_change = false;
         for option in options {
-            let should_select =
-                !matched && self.option_value_dom_string(option).as_ref() == Some(&value);
-            did_change |= self.set_selected_state(option, should_select);
-            if should_select {
+            if !matched && self.option_value_dom_string(option).as_ref() == Some(&value) {
                 matched = true;
+                did_change |= self.set_selected_state(option, true);
+            } else {
+                did_change |= self.set_option_selectedness_preserving_dirty(option, false);
             }
         }
 

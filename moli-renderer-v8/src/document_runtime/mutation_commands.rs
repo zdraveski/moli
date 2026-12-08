@@ -2106,6 +2106,32 @@ impl DocumentRuntime {
         self.sync_selectedcontents_for_select_in_reaction_scope(scope, host_ptr, handle) || changed
     }
 
+    pub(crate) fn set_selected_index(
+        &mut self,
+        scope: &mut v8::PinScope<'_, '_>,
+        host_ptr: *mut PageScriptHost,
+        select: DomHandle,
+        index: i32,
+    ) {
+        let options = self.dom_host.select_option_elements(select);
+        let selected = usize::try_from(index)
+            .ok()
+            .and_then(|index| options.get(index).copied());
+        for option in options {
+            let should_select = Some(option) == selected;
+            let dirty = should_select
+                || self
+                    .dom_host
+                    .node(option)
+                    .and_then(Node::as_element)
+                    .is_some_and(Element::selected_dirty);
+            let _ =
+                self.set_selected_state_with_dirty(scope, host_ptr, option, should_select, dirty);
+        }
+        let _ = self.set_select_explicit_none(scope, host_ptr, select, selected.is_none());
+        let _ = self.sync_selectedcontents_for_select_in_reaction_scope(scope, host_ptr, select);
+    }
+
     pub(crate) fn set_script_async(
         &mut self,
         scope: &mut v8::PinScope<'_, '_>,

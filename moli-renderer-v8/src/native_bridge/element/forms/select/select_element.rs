@@ -621,16 +621,7 @@ pub(in crate::native_bridge) fn select_selected_index_setter_function<'s>(
             return;
         }
     };
-    let runtime = unsafe { &mut *runtime_ptr };
-    let options = select_option_handles(runtime, handle);
-    let mut matched = false;
-    for (position, option) in options.into_iter().enumerate() {
-        let should_select = position as i32 == index;
-        matched |= should_select;
-        let _ = runtime.set_selected_state(scope, runtime_ptr, option, should_select);
-    }
-    let _ = runtime.set_select_explicit_none(scope, runtime_ptr, handle, !matched);
-    let _ = runtime.sync_selectedcontents_for_select_in_reaction_scope(scope, runtime_ptr, handle);
+    unsafe { &mut *runtime_ptr }.set_selected_index(scope, runtime_ptr, handle, index);
     rv.set_undefined();
 }
 

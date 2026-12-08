@@ -2262,6 +2262,85 @@ fn select_add_and_collection_setters_parse_webidl_arguments() {
 }
 
 #[test]
+fn selected_index_setters_update_selectedcontent_and_run_clone_reactions() {
+    let mut vm = new_parsed_test_vm(
+        "https://select-selectedcontent-index.test/",
+        "<!doctype html><body>",
+    );
+    let result = vm
+        .eval(
+            r#"
+(() => {
+  const connected = [];
+  customElements.define('x-selection-probe', class extends HTMLElement {
+    connectedCallback() { connected.push(this); }
+  });
+  const results = [];
+  for (const useCollection of [false, true]) {
+    const select = document.createElement('select');
+    select.innerHTML = `<button><selectedcontent></selectedcontent></button>
+      <option>first</option><option><x-selection-probe>second</x-selection-probe></option>`;
+    document.body.append(select);
+    const source = select.options[1].firstElementChild;
+    const content = select.querySelector('selectedcontent');
+    const target = useCollection ? select.options : select;
+    connected.length = 0;
+    target.selectedIndex = 1;
+    const clone = content.firstElementChild;
+    const updated = clone !== source && clone?.textContent === 'second';
+    const reacted = connected.length === 1 && connected[0] === clone;
+    target.selectedIndex = -1;
+    results.push({updated, reacted, cleared: content.childNodes.length === 0,
+      noSelection: select.selectedIndex === -1 && select.options.selectedIndex === -1});
+    select.remove();
+  }
+  return JSON.stringify(results);
+})()
+"#,
+        )
+        .expect("selectedIndex should update selectedcontent in the current reaction scope");
+    assert_eq!(
+        result,
+        r#"[{"updated":true,"reacted":true,"cleared":true,"noSelection":true},{"updated":true,"reacted":true,"cleared":true,"noSelection":true}]"#,
+    );
+}
+
+#[test]
+fn select_setters_only_make_the_matching_option_dirty() {
+    let mut vm = new_parsed_test_vm(
+        "https://select-option-dirtiness.test/",
+        "<!doctype html><body>",
+    );
+    let result = vm
+        .eval(
+            r#"
+(() => {
+  const setters = [
+    (select, matches) => { select.selectedIndex = matches ? 1 : -1; },
+    (select, matches) => { select.options.selectedIndex = matches ? 1 : -1; },
+    (select, matches) => { select.value = matches ? 'second' : 'missing'; },
+  ];
+  const results = [];
+  for (const setSelection of setters) {
+    const select = document.createElement('select');
+    select.multiple = true;
+    select.innerHTML = '<option>first</option><option>second</option>';
+    const [first, second] = select.options;
+    setSelection(select, true);
+    setSelection(select, false);
+    first.defaultSelected = true;
+    second.defaultSelected = true;
+    results.push([first.selected, second.selected]);
+  }
+  return JSON.stringify(results);
+})()
+"#,
+        )
+        .expect("only the selected option should ignore changes to its selected attribute");
+    assert_eq!(result, "[[true,false],[true,false],[true,false]]");
+}
+
+#[test]
 fn select_options_length_uses_the_select_owner_document() {
     let mut vm = new_storage_test_vm("https://select-options-owner.test/");
     let result = vm
