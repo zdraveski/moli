@@ -2915,6 +2915,31 @@ impl PageScriptHost {
         }
     }
 
+    pub(crate) fn set_user_validity(&mut self, handle: DomHandle, user_validity: bool) -> bool {
+        if self
+            .dom_host()
+            .node(handle)
+            .and_then(Node::as_element)
+            .is_none_or(|element| {
+                !element.supports_user_validity()
+                    || (element.user_validity() == user_validity
+                        && !element.user_validity_pending())
+            })
+        {
+            return false;
+        }
+        let old_state = self.retained_current_element_state(handle);
+        if !self.dom_host_mut().set_user_validity(handle, user_validity) {
+            return false;
+        }
+        self.note_element_state_style_activity_with_old_state(
+            handle,
+            StyloElementState::USER_VALID | StyloElementState::USER_INVALID,
+            old_state,
+        );
+        true
+    }
+
     pub(crate) fn retained_old_states_for_validity_container_change(
         &self,
         handle: DomHandle,

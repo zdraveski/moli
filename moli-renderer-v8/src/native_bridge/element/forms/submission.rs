@@ -235,17 +235,20 @@ fn submit_form_with_submit_event_inner(
         unsafe { &mut *runtime_ptr },
         form_handle,
     );
-    let blocked_by_unclosed_form_control = {
+    let (controls, blocked_by_unclosed_form_control) = {
         let runtime = unsafe { &*runtime_ptr };
-        form_control_elements(runtime, form_handle)
-            .into_iter()
-            .any(|handle| {
-                runtime
-                    .dom_host()
-                    .node(handle)
-                    .and_then(Node::as_element)
-                    .is_some_and(Element::blocks_form_submission)
-            })
+        let controls = form_data_control_elements(runtime, form_handle);
+        let blocked = controls.iter().copied().any(|handle| {
+            runtime
+                .dom_host()
+                .node(handle)
+                .and_then(Node::as_element)
+                .is_some_and(|element| {
+                    element.blocks_form_submission()
+                        && !(element.is_html_input() && element.input_type() == InputType::Image)
+                })
+        });
+        (controls, blocked)
     };
     if blocked_by_unclosed_form_control {
         if let Some(event) = construct_simple_event_for_target(
@@ -266,7 +269,10 @@ fn submit_form_with_submit_event_inner(
     }
 
     let skips_constraint_validation = {
-        let runtime = unsafe { &*runtime_ptr };
+        let runtime = unsafe { &mut *runtime_ptr };
+        for handle in controls {
+            runtime.set_user_validity(handle, true);
+        }
         form_submission_skips_constraint_validation(runtime, form_handle, submitter_handle)
     };
     if !skips_constraint_validation
@@ -484,15 +490,21 @@ pub(in crate::native_bridge) fn reset_form_default_action(
     form_handle: DomHandle,
     callback_timing: FormAssociatedResetCallbackTiming,
 ) -> bool {
-    let plans = {
+    let (controls, plans) = {
         let runtime = unsafe { &*runtime_ptr };
-        form_control_elements(runtime, form_handle)
-            .into_iter()
+        let controls = form_data_control_elements(runtime, form_handle);
+        let plans = controls
+            .iter()
+            .copied()
             .filter_map(|handle| build_form_reset_plan(runtime, handle))
-            .collect::<Vec<_>>()
+            .collect::<Vec<_>>();
+        (controls, plans)
     };
     let runtime = unsafe { &mut *runtime_ptr };
     let mut did_change = false;
+    for handle in controls {
+        did_change |= runtime.set_user_validity(handle, false);
+    }
     let mut changed_text_controls = Vec::new();
     for plan in plans {
         match plan {
@@ -1271,7 +1283,9 @@ fn build_form_reset_plan(runtime: &PageScriptHost, handle: DomHandle) -> Option<
     match element.local_name() {
         "input" => {
             let input_type = element.input_type();
-            if input_type.is_checkable() {
+            if input_type == InputType::Image {
+                None
+            } else if input_type.is_checkable() {
                 Some(FormResetPlan::Checked {
                     handle,
                     checked: element.attribute("checked").is_some(),

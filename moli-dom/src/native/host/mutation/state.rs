@@ -381,6 +381,30 @@ impl DomHost {
         did_change
     }
 
+    pub fn set_user_validity(&mut self, handle: DomHandle, user_validity: bool) -> bool {
+        let Some(element) = self
+            .node_mut(handle)
+            .and_then(|node| node.data_mut().as_element_mut())
+        else {
+            return false;
+        };
+        if !element.set_user_validity(user_validity) {
+            return false;
+        }
+        self.record_mutation(MutationScope::QueryState, [handle]);
+        true
+    }
+
+    pub fn mark_text_control_user_validity_pending(&mut self, handle: DomHandle) {
+        if let Some(element) = self
+            .node_mut(handle)
+            .and_then(|node| node.data_mut().as_element_mut())
+            && (element.is_html_input() || element.is_html_textarea())
+        {
+            element.mark_user_validity_pending();
+        }
+    }
+
     pub fn set_input_files(&mut self, handle: DomHandle, files: Vec<SelectedFile>) -> bool {
         let did_change = {
             let Some(element) = self
