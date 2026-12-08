@@ -2999,10 +2999,7 @@ fn push_state_impact(
 }
 
 fn is_disableable_descendant_for_fieldset(element: &Element) -> bool {
-    matches!(
-        element.local_name(),
-        "button" | "fieldset" | "input" | "select" | "textarea" | "option" | "optgroup"
-    )
+    element.supports_disabled()
 }
 
 fn is_disableable_descendant_for_select(element: &Element) -> bool {
